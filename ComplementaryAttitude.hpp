@@ -138,7 +138,7 @@ class ComplementaryAttitude
     self->last_gyro_t_ = m.timestamp;
     self->gyro_seen_ = true;
 
-    const Eigen::Matrix<float, 3, 1> gyro_clean = self->gyro_lpf_.Update(*m.data, dt);
+    Eigen::Matrix<float, 3, 1> gyro_clean = self->gyro_lpf_.Update(*m.data, dt);
     self->att_filter_.Update(gyro_clean, self->accl_latest_, dt);
 
     const Eigen::Quaternion<float> q = self->att_filter_.GetQuaternion();

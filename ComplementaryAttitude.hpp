@@ -54,7 +54,17 @@ class ComplementaryAttitude
    *
    * @param param 构造参数 / Construction parameters.
    */
-  explicit ComplementaryAttitude(const Param& param = {})
+  explicit ComplementaryAttitude(
+      const Param& param = {.gyro_topic_name = "imu_gyro",
+                            .accl_topic_name = "imu_accl",
+                            .quaternion_topic_name = "attitude_quaternion",
+                            .euler_topic_name = "attitude_euler",
+                            .gyro_filtered_topic_name = nullptr,
+                            .comp_gain = 0.5f,
+                            .comp_bias_gain = 0.05f,
+                            .accel_g_tol = 0.25f,
+                            .gyro_lpf = {.time_constant = 0.005f},
+                            .accl_lpf = {.time_constant = 0.02f}})
       : param_(param),
         att_filter_({.gain = param.comp_gain,
                      .bias_gain = param.comp_bias_gain,

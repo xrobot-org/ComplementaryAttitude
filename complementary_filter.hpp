@@ -2,6 +2,7 @@
 
 #ifndef LIBXR_NO_EIGEN
 
+#include <algorithm>
 #include <cmath>
 
 #include <Eigen/Core>
@@ -32,7 +33,7 @@ namespace LibXR
  *
  * @tparam Scalar 标量类型 / Scalar type.
  */
-template <typename Scalar = DefaultScalar>
+template <typename Scalar = float>
 class ComplementaryFilter
 {
  public:

@@ -12,7 +12,6 @@ depends: []
 
 #include "complementary_filter.hpp"
 #include "libxr.hpp"
-#include "lpfilter.hpp"
 #include "message.hpp"
 #include "transform.hpp"
 
@@ -42,10 +41,8 @@ class ComplementaryAttitude
     float comp_gain = 0.5f;                                ///< 加速度计重力修正增益 / Accel correction gain
     float comp_bias_gain = 0.05f;                          ///< 陀螺零偏积分增益 / Gyro bias integration gain
     float accel_g_tol = 0.25f;                             ///< |a| 相对 1g 的门控容差，<=0 关闭 / |a| gating tolerance around 1g
-    LibXR::LPFilter<Eigen::Matrix<float, 3, 1>>::Param gyro_lpf = {
-        .time_constant = 0.005f};                          ///< 陀螺一阶低通时间常数 (s) / Gyro LPF time constant (s)
-    LibXR::LPFilter<Eigen::Matrix<float, 3, 1>>::Param accl_lpf = {
-        .time_constant = 0.02f};                           ///< 加速度一阶低通时间常数 (s) / Accel LPF time constant (s)
+    float gyro_lpf_tc = 0.005f;                            ///< 陀螺一阶低通时间常数 (s)，<=0 关闭 / Gyro LPF time constant (s)
+    float accl_lpf_tc = 0.02f;                             ///< 加速度一阶低通时间常数 (s)，<=0 关闭 / Accel LPF time constant (s)
   };
 
   /**
@@ -63,14 +60,14 @@ class ComplementaryAttitude
                             .comp_gain = 0.5f,
                             .comp_bias_gain = 0.05f,
                             .accel_g_tol = 0.25f,
-                            .gyro_lpf = {.time_constant = 0.005f},
-                            .accl_lpf = {.time_constant = 0.02f}})
+                            .gyro_lpf_tc = 0.005f,
+                            .accl_lpf_tc = 0.02f})
       : param_(param),
         att_filter_({.gain = param.comp_gain,
                      .bias_gain = param.comp_bias_gain,
                      .accel_g_tol = param.accel_g_tol}),
-        gyro_lpf_(param.gyro_lpf),
-        accl_lpf_(param.accl_lpf)
+        gyro_lpf_(param.gyro_lpf_tc),
+        accl_lpf_(param.accl_lpf_tc)
   {
     if (param_.quaternion_topic_name != nullptr)
     {
@@ -194,10 +191,34 @@ class ComplementaryAttitude
     self->accl_latest_ = self->accl_lpf_.Update(*m.data, dt);
   }
 
+  class FirstOrderLpf
+  {
+   public:
+    explicit FirstOrderLpf(float tc) : tc_(tc) {}
+
+    Eigen::Matrix<float, 3, 1> Update(const Eigen::Matrix<float, 3, 1>& x, float dt)
+    {
+      if (!initialized_ || tc_ <= 0.0f || dt <= 0.0f)
+      {
+        state_ = x;
+        initialized_ = true;
+        return state_;
+      }
+      const float alpha = dt / (tc_ + dt);
+      state_ += alpha * (x - state_);
+      return state_;
+    }
+
+   private:
+    float tc_ = 0.0f;
+    bool initialized_ = false;
+    Eigen::Matrix<float, 3, 1> state_ = Eigen::Matrix<float, 3, 1>::Zero();
+  };
+
   Param param_;
   LibXR::ComplementaryFilter<float> att_filter_;
-  LibXR::LPFilter<Eigen::Matrix<float, 3, 1>> gyro_lpf_;
-  LibXR::LPFilter<Eigen::Matrix<float, 3, 1>> accl_lpf_;
+  FirstOrderLpf gyro_lpf_;
+  FirstOrderLpf accl_lpf_;
   Eigen::Matrix<float, 3, 1> accl_latest_ = Eigen::Matrix<float, 3, 1>::Zero();
   LibXR::Quaternion<float> quaternion_{1.0f, 0.0f, 0.0f, 0.0f};
   LibXR::EulerAngle<float> euler_{0.0f, 0.0f, 0.0f};

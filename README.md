@@ -30,8 +30,8 @@ modules:
           comp_gain: 0.5
           comp_bias_gain: 0.05
           accel_g_tol: 0.25
-          gyro_lpf: '{0.005f}'
-          accl_lpf: '{0.02f}'
+          gyro_lpf_tc: 0.005
+          accl_lpf_tc: 0.02
 ```
 
 ## 4. 开源协议 / License

@@ -146,7 +146,9 @@ class ComplementaryAttitude
     self->gyro_seen_ = true;
 
     Eigen::Matrix<float, 3, 1> gyro_clean = self->gyro_lpf_.Update(*m.data, dt);
-    self->att_filter_.Update(gyro_clean, self->accl_latest_, dt);
+    const Eigen::Matrix<float, 3, 1> accel_for_filter =
+        self->accl_trust_ready_ ? self->accl_latest_ : Eigen::Matrix<float, 3, 1>::Zero();
+    self->att_filter_.Update(gyro_clean, accel_for_filter, dt);
 
     const Eigen::Quaternion<float> q = self->att_filter_.GetQuaternion();
     const Eigen::Matrix<float, 3, 1> e = self->att_filter_.GetEuler();
@@ -188,6 +190,24 @@ class ComplementaryAttitude
     }
     self->last_accl_t_ = m.timestamp;
     self->accl_seen_ = true;
+
+    const float raw_norm = m.data->norm();
+    const bool raw_near_1g =
+        std::isfinite(raw_norm) && raw_norm > 0.0f &&
+        (self->param_.accel_g_tol <= 0.0f ||
+         std::fabs(raw_norm - 1.0f) < self->param_.accel_g_tol);
+    if (raw_near_1g)
+    {
+      self->accl_stable_s_ = std::min(self->accl_stable_s_ + dt, 1.0f);
+    }
+    else
+    {
+      self->accl_stable_s_ = 0.0f;
+    }
+    // Require raw |a| to stay near 1g for 80 ms so high-g launch/impact LPF tails
+    // cannot sneak through the 1g gate and corrupt flight attitude or gyro bias.
+    self->accl_trust_ready_ =
+        (self->param_.accel_g_tol <= 0.0f) || (self->accl_stable_s_ >= 0.08f);
     self->accl_latest_ = self->accl_lpf_.Update(*m.data, dt);
   }
 
@@ -220,6 +240,8 @@ class ComplementaryAttitude
   FirstOrderLpf gyro_lpf_;
   FirstOrderLpf accl_lpf_;
   Eigen::Matrix<float, 3, 1> accl_latest_ = Eigen::Matrix<float, 3, 1>::Zero();
+  float accl_stable_s_ = 0.0f;
+  bool accl_trust_ready_ = false;
   LibXR::Quaternion<float> quaternion_{1.0f, 0.0f, 0.0f, 0.0f};
   LibXR::EulerAngle<float> euler_{0.0f, 0.0f, 0.0f};
   LibXR::MicrosecondTimestamp last_gyro_t_{};
